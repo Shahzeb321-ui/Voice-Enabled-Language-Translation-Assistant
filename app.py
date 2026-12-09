@@ -107,6 +107,20 @@ def listen_for_voice(lang_code: str) -> str:
         raise RuntimeError(f"Speech recognition failed: {exc}")
 
 
+def transcribe_recorded_audio(audio_file, lang_code: str) -> str:
+    if sr is None:
+        raise RuntimeError("Speech recognition is not installed in this environment.")
+
+    try:
+        audio_bytes = io.BytesIO(audio_file.getvalue())
+        with sr.AudioFile(audio_bytes) as source:
+            recognizer = sr.Recognizer()
+            audio = recognizer.record(source)
+        return recognizer.recognize_google(audio, language=lang_code)
+    except Exception as exc:
+        raise RuntimeError(f"Speech recognition failed: {exc}")
+
+
 with st.sidebar:
     st.header("Controls")
     st.write("Use the buttons below to translate, listen for speech, or speak the result.")
@@ -118,6 +132,24 @@ with col1:
     source_lang = st.selectbox("Translate from", options=[code for code, _ in LANGUAGES], format_func=lambda code: next(name for item_code, name in LANGUAGES if item_code == code))
 with col2:
     target_lang = st.selectbox("Translate to", options=[code for code, _ in LANGUAGES if code != "auto"], format_func=lambda code: next(name for item_code, name in LANGUAGES if item_code == code))
+
+if hasattr(st, "audio_input"):
+    phone_audio = st.audio_input(
+        "Record from phone microphone",
+        help="Tap to record from this phone or tablet. Allow microphone access in your browser.",
+    )
+    if phone_audio is not None:
+        try:
+            recognition_lang = source_lang if source_lang != "auto" else "en"
+            voice_text = transcribe_recorded_audio(phone_audio, recognition_lang)
+            st.session_state.source_text = voice_text
+            st.session_state.status = "Captured phone microphone input."
+            st.success("Phone microphone recording captured.")
+        except Exception as exc:
+            st.session_state.status = str(exc)
+            st.error(str(exc))
+else:
+    st.caption("Phone microphone recording requires Streamlit 1.42 or newer.")
 
 source_text = st.text_area(
     "Source text",
